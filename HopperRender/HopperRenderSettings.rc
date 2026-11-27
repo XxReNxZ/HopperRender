@@ -46,7 +46,7 @@ END
 // Dialog
 //
 
-IDD_HopperRenderSettings DIALOG DISCARDABLE  0, 0, 215, 120
+IDD_HopperRenderSettings DIALOG DISCARDABLE  0, 0, 320, 345
 STYLE WS_CHILD
 FONT 8, "MS Shell Dlg"
 BEGIN
@@ -102,10 +102,14 @@ BEGIN
         LTEXT           "n/a", IDC_FRAMERES, 200, 240, 50, 9
         LTEXT           "n/a", IDC_CALCRES, 200, 255, 50, 9
         LTEXT           "n/a", IDC_SEARCHRADIUS, 200, 270, 50, 9
-    GROUPBOX        "Artifact Masking - V2", IDS_STATIC, 4, 205, 115, 65
+    GROUPBOX        "Artifact Masking - V3", IDS_STATIC, 4, 205, 115, 65
         COMBOBOX        IDC_ARTIFACTMASK, 11, 219, 100, 80, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
         CONTROL         "Sharp Edge Protection", IDC_ARTIFACTEDGE, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 11, 239, 104, 12
-    LTEXT           VERSION_STRING_WITH_NAME, IDS_STATIC, 10, 275, 110, 9
+    GROUPBOX        "Image and Motion Quality", IDS_STATIC, 4, 275, 190, 55
+        CONTROL     "Subpixel Interpolation", IDC_SUBPIXEL, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 11, 288, 110, 12
+        LTEXT       "Image Sharpness", IDS_STATIC, 11, 307, 75, 10
+        COMBOBOX    IDC_IMAGESHARP, 88, 304, 98, 65, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           VERSION_STRING_WITH_NAME, IDS_STATIC, 10, 333, 110, 9
     PUSHBUTTON      "Defaults", IDC_DEFAULTS, 260, 271, 50, 14
 END
 
