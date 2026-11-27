@@ -38,6 +38,9 @@
 #define IDC_SEARCHRADIUS                1038
 #define IDC_BLENDEDFRAMENOWARP          1040
 
+#define IDC_ARTIFACTMASK 1041
+#define IDC_ARTIFACTEDGE 1042
+
 // Tray icon PNG resources (RCDATA)
 #define IDR_TRAY_ICON_ACTIVE            2001
 #define IDR_TRAY_ICON_INACTIVE          2002
@@ -50,7 +53,7 @@
 #define _APS_3D_CONTROLS                1
 #define _APS_NEXT_RESOURCE_VALUE        102
 #define _APS_NEXT_COMMAND_VALUE         40001
-#define _APS_NEXT_CONTROL_VALUE         1041
+#define _APS_NEXT_CONTROL_VALUE         1043
 #define _APS_NEXT_SYMED_VALUE           101
 #endif
 #endif
