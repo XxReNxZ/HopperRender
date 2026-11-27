@@ -115,6 +115,13 @@ void OpticalFlowCalcSDR::calculateOpticalFlow() {
     // Blur the flow array
     cl_event ofcEndEvent;
     CHECK_ERROR(clSetKernelArg(m_blurFlowKernel, 1, sizeof(cl_mem), &m_blurredOffsetArray[0]));
+    const int edgeAware = EdgeAwareFlow().load();
+    CHECK_ERROR(clSetKernelArg(m_blurFlowKernel, 4, sizeof(cl_mem), &m_inputFrameArray[2]));
+    CHECK_ERROR(clSetKernelArg(m_blurFlowKernel, 5, sizeof(int), &m_frameWidth));
+    CHECK_ERROR(clSetKernelArg(m_blurFlowKernel, 6, sizeof(int), &m_frameHeight));
+    CHECK_ERROR(clSetKernelArg(m_blurFlowKernel, 7, sizeof(int), &m_inputStride));
+    CHECK_ERROR(clSetKernelArg(m_blurFlowKernel, 8, sizeof(int), &m_opticalFlowResScalar));
+    CHECK_ERROR(clSetKernelArg(m_blurFlowKernel, 9, sizeof(int), &edgeAware));
     CHECK_ERROR(clEnqueueNDRangeKernel(m_queue, m_blurFlowKernel, 3, NULL, m_lowGrid16x16x2, m_threads16x16x1, 0, NULL, &ofcEndEvent));
 
     // Evaluate how long the calculation took
