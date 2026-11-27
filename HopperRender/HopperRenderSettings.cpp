@@ -124,6 +124,7 @@ INT_PTR CHopperRenderSettings::OnReceiveMessage(HWND hwnd, UINT uMsg, WPARAM wPa
                     CheckDlgButton(m_Dlg, IDC_SUBPIXEL, BST_UNCHECKED);
                     ComboBox_SetCurSel(GetDlgItem(m_Dlg, IDC_IMAGESHARP), 0);
                     ComboBox_SetCurSel(GetDlgItem(m_Dlg, IDC_COMPARISON), 0);
+                    CheckDlgButton(m_Dlg, IDC_EDGEAWAREFLOW, BST_UNCHECKED);
 					CheckRadioButton(m_Dlg, IDC_ON, IDC_OFF, IDC_ON); 
 					CheckRadioButton(m_Dlg, IDC_WARPEDFRAME12, IDC_BLENDEDFRAMENOWARP, IDC_BLENDEDFRAME);
 					(void)StringCchPrintf(sz, NUMELMS(sz), TEXT("%.3f\0"), m_dTargetFPS);
@@ -311,6 +312,7 @@ HRESULT CHopperRenderSettings::OnActivate() {
     for (const auto* mode : compareModes) ComboBox_AddString(compareCombo, mode);
     ComboBox_SetCurSel(compareCombo, ComparisonMode().load());
 
+    CheckDlgButton(m_Dlg, IDC_EDGEAWAREFLOW, EdgeAwareFlow().load() ? BST_CHECKED : BST_UNCHECKED);
     // Set the initial activated state
 	if (m_bActivated) {
 		CheckRadioButton(m_Dlg, IDC_ON, IDC_OFF, IDC_ON);
@@ -437,6 +439,7 @@ HRESULT CHopperRenderSettings::OnApplyChanges() {
     const int comparison = ComboBox_GetCurSel(GetDlgItem(m_Dlg, IDC_COMPARISON));
     if (comparison >= 0 && comparison <= 3) ComparisonMode().store(comparison);
 
+    EdgeAwareFlow().store(IsDlgButtonChecked(m_Dlg, IDC_EDGEAWAREFLOW) == BST_CHECKED ? 1 : 0);
     // Tell the filter about the new settings
 	m_pSettingsInterface->UpdateUserSettings(m_bActivated, m_iFrameOutput, m_dTargetFPS, m_iFrameRateMode, m_iDeltaScalar, m_iNeighborScalar, m_iBlackLevel, m_iWhiteLevel, m_iSceneChangeThreshold, m_iBufferFrames);
 
@@ -704,10 +707,12 @@ HRESULT CHopperRenderSettings::saveSettings() {
         DWORD sharpness = static_cast<DWORD>(ImageSharpness().load());
         LONG result13 = RegSetValueExW(hKey, L"SubpixelEnabled", 0, REG_DWORD, reinterpret_cast<const BYTE*>(&subpixel), sizeof(subpixel));
         LONG result14 = RegSetValueExW(hKey, L"ImageSharpness", 0, REG_DWORD, reinterpret_cast<const BYTE*>(&sharpness), sizeof(sharpness));
+        DWORD edgeAware = static_cast<DWORD>(EdgeAwareFlow().load());
+        LONG result15 = RegSetValueExW(hKey, L"EdgeAwareFlow", 0, REG_DWORD, reinterpret_cast<const BYTE*>(&edgeAware), sizeof(edgeAware));
         RegCloseKey(hKey); // Close the registry key
 
 		// Check for errors
-        if (result1 || result2 || result3 || result4 || result5 || result6 || result7 || result8 || result9 || result10 || result11 || result12 || result13 || result14) {
+        if (result1 || result2 || result3 || result4 || result5 || result6 || result7 || result8 || result9 || result10 || result11 || result12 || result13 || result14 || result15) {
 			return E_FAIL;
         } else {
             return S_OK;
