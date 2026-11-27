@@ -16,3 +16,12 @@ inline std::atomic<int>& ArtifactEdgeProtection() {
     static std::atomic<int> value{static_cast<int>(ReadArtifactSetting(L"ArtifactEdgeProtection", 1, 1))};
     return value;
 }
+
+inline std::atomic<int>& SubpixelEnabled() {
+    static std::atomic<int> value{static_cast<int>(ReadArtifactSetting(L"SubpixelEnabled", 0, 1))};
+    return value;
+}
+inline std::atomic<int>& ImageSharpness() {
+    static std::atomic<int> value{static_cast<int>(ReadArtifactSetting(L"ImageSharpness", 0, 3))};
+    return value;
+}
