@@ -1,0 +1,18 @@
+#pragma once
+#include <windows.h>
+#include <atomic>
+
+inline DWORD ReadArtifactSetting(const wchar_t* name, DWORD fallback, DWORD maximum) {
+    DWORD value = fallback, size = sizeof(value);
+    if (RegGetValueW(HKEY_CURRENT_USER, L"SOFTWARE\\HopperRender", name, RRF_RT_REG_DWORD, nullptr, &value, &size) != ERROR_SUCCESS || value > maximum)
+        return fallback;
+    return value;
+}
+inline std::atomic<int>& ArtifactMaskLevel() {
+    static std::atomic<int> value{static_cast<int>(ReadArtifactSetting(L"ArtifactMaskLevel", 2, 4))};
+    return value;
+}
+inline std::atomic<int>& ArtifactEdgeProtection() {
+    static std::atomic<int> value{static_cast<int>(ReadArtifactSetting(L"ArtifactEdgeProtection", 1, 1))};
+    return value;
+}
