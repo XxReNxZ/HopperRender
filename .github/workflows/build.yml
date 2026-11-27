@@ -2,7 +2,7 @@ name: Build HopperRender x64
 on:
   workflow_dispatch:
   push:
-    branches: [adaptive-artifact-masking]
+    branches: [adaptive-artifact-masking, adaptive-v2]
 permissions:
   contents: read
 jobs:
@@ -23,6 +23,6 @@ jobs:
           Copy-Item LICENSE package/LICENSE
       - uses: actions/upload-artifact@v4
         with:
-          name: HopperRender-Adaptive-x64
+          name: HopperRender-Adaptive-V2-x64
           path: package/
           if-no-files-found: error
