@@ -117,7 +117,7 @@ __kernel void warpFrameKernel(__global const unsigned short* sourceFrame12, __gl
                               __global const short* offsetArray, __global unsigned short* outputFrame, 
                               const float frameScalar12, const float frameScalar21, const int lowDimY, const int lowDimX, 
                               const int dimY, const int dimX, const int inputStride, const int outputStride, const int resolutionScalar, const int frameOutputMode, 
-                              const float black_level, const float white_level, const int cz) {
+                              const float black_level, const float white_level, const int cz, const int artifactMaskLevel, const int artifactEdgeProtection) {
     // Current entry to be computed by the thread
     const int cx = get_global_id(0);
     const int cy = get_global_id(1);
@@ -187,7 +187,7 @@ __kernel void warpFrameKernel(__global const unsigned short* sourceFrame12, __gl
         // Adaptive artifact masking: preserve stationary high-contrast detail and
         // reduce warping where the two motion-compensated samples disagree.
         // Use luma for both planes so chroma follows the same confidence rule.
-        if (frameOutputMode == 2 || frameOutputMode == 5 || frameOutputMode == 6) {
+        if (artifactMaskLevel > 0 && (frameOutputMode == 2 || frameOutputMode == 5 || frameOutputMode == 6)) {
             const int lx = cz ? (adjCx & ~1) : adjCx;
             const int ly = cz ? min(adjCy * 2, dimY - 1) : adjCy;
             const int left = max(lx - 1, 0);
@@ -211,7 +211,8 @@ __kernel void warpFrameKernel(__global const unsigned short* sourceFrame12, __gl
             const float mismatch = fabs((float)sourceFrame12[wy12 * inputStride + wx12] -
                                         (float)sourceFrame21[wy21 * inputStride + wx21]) / norm;
             const float disagreement = smoothstep(18.0f, 65.0f, mismatch);
-            const float mask = fmax(stationary * edge, 0.65f * disagreement * edge);
+            const float strength = (float)artifactMaskLevel * 0.5f;
+            const float mask = clamp(strength * fmax(artifactEdgeProtection ? stationary * edge : 0.0f, 0.65f * disagreement * edge), 0.0f, 1.0f);
             const int unwarped = cz * dimY * inputStride + adjCy * inputStride + adjCx;
             const float fallback = (float)sourceFrame12[unwarped] * frameScalar21 +
                                    (float)sourceFrame21[unwarped] * frameScalar12;
