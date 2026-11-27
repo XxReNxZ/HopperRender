@@ -1,0 +1,28 @@
+name: Build HopperRender x64
+on:
+  workflow_dispatch:
+  push:
+    branches: [adaptive-artifact-masking]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Release x64
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -requires Microsoft.Component.MSBuild -property installationPath
+          if (!$vs) { throw 'Visual Studio not found' }
+          $msbuild = Join-Path $vs 'MSBuild\Current\Bin\amd64\MSBuild.exe'
+          & $msbuild HopperRender.sln /m /p:Configuration=Release /p:Platform=x64 /p:PlatformToolset=v143
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Force package | Out-Null
+          Copy-Item x64/Release/HopperRender.dll package/HopperRender.x64.dll
+          Copy-Item LICENSE package/LICENSE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HopperRender-Adaptive-x64
+          path: package/
+          if-no-files-found: error
