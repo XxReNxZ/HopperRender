@@ -163,6 +163,10 @@ void OpticalFlowCalcSDR::warpFrames(const float blendingScalar, const int frameO
     const int artifactEdgeProtection = ArtifactEdgeProtection().load();
     err |= clSetKernelArg(m_warpFrameKernel, 17, sizeof(int), &artifactMaskLevel);
     err |= clSetKernelArg(m_warpFrameKernel, 18, sizeof(int), &artifactEdgeProtection);
+    const int subpixelEnabled = SubpixelEnabled().load();
+    const int imageSharpness = ImageSharpness().load();
+    err |= clSetKernelArg(m_warpFrameKernel, 19, sizeof(int), &subpixelEnabled);
+    err |= clSetKernelArg(m_warpFrameKernel, 20, sizeof(int), &imageSharpness);
     err |= clSetKernelArg(m_warpFrameKernel, 14, sizeof(float), &m_outputBlackLevel);
     err |= clSetKernelArg(m_warpFrameKernel, 15, sizeof(float), &m_outputWhiteLevel);
     err |= clSetKernelArg(m_warpFrameKernel, 16, sizeof(int), &cz);
