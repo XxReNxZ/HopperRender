@@ -167,6 +167,8 @@ void OpticalFlowCalcSDR::warpFrames(const float blendingScalar, const int frameO
     const int imageSharpness = ImageSharpness().load();
     err |= clSetKernelArg(m_warpFrameKernel, 19, sizeof(int), &subpixelEnabled);
     err |= clSetKernelArg(m_warpFrameKernel, 20, sizeof(int), &imageSharpness);
+    const int comparisonMode = ComparisonMode().load();
+    err |= clSetKernelArg(m_warpFrameKernel, 21, sizeof(int), &comparisonMode);
     err |= clSetKernelArg(m_warpFrameKernel, 14, sizeof(float), &m_outputBlackLevel);
     err |= clSetKernelArg(m_warpFrameKernel, 15, sizeof(float), &m_outputWhiteLevel);
     err |= clSetKernelArg(m_warpFrameKernel, 16, sizeof(int), &cz);
