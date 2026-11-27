@@ -121,6 +121,8 @@ INT_PTR CHopperRenderSettings::OnReceiveMessage(HWND hwnd, UINT uMsg, WPARAM wPa
 					m_iBufferFrames = DEFAULT_BUFFER_FRAMES;
                     ComboBox_SetCurSel(GetDlgItem(m_Dlg, IDC_ARTIFACTMASK), 2);
                     CheckDlgButton(m_Dlg, IDC_ARTIFACTEDGE, BST_CHECKED);
+                    CheckDlgButton(m_Dlg, IDC_SUBPIXEL, BST_UNCHECKED);
+                    ComboBox_SetCurSel(GetDlgItem(m_Dlg, IDC_IMAGESHARP), 0);
 					CheckRadioButton(m_Dlg, IDC_ON, IDC_OFF, IDC_ON); 
 					CheckRadioButton(m_Dlg, IDC_WARPEDFRAME12, IDC_BLENDEDFRAMENOWARP, IDC_BLENDEDFRAME);
 					(void)StringCchPrintf(sz, NUMELMS(sz), TEXT("%.3f\0"), m_dTargetFPS);
@@ -295,7 +297,14 @@ HRESULT CHopperRenderSettings::OnActivate() {
     ComboBox_SetCurSel(maskCombo, ArtifactMaskLevel().load());
     CheckDlgButton(m_Dlg, IDC_ARTIFACTEDGE, ArtifactEdgeProtection().load() ? BST_CHECKED : BST_UNCHECKED);
 
-	// Set the initial activated state
+	CheckDlgButton(m_Dlg, IDC_SUBPIXEL, SubpixelEnabled().load() ? BST_CHECKED : BST_UNCHECKED);
+    HWND sharpCombo = GetDlgItem(m_Dlg, IDC_IMAGESHARP);
+    ComboBox_ResetContent(sharpCombo);
+    const TCHAR* sharpLevels[] = {TEXT("Off"), TEXT("Low"), TEXT("Medium"), TEXT("High")};
+    for (const auto* level : sharpLevels) ComboBox_AddString(sharpCombo, level);
+    ComboBox_SetCurSel(sharpCombo, ImageSharpness().load());
+
+    // Set the initial activated state
 	if (m_bActivated) {
 		CheckRadioButton(m_Dlg, IDC_ON, IDC_OFF, IDC_ON);
 	} else {
@@ -414,7 +423,11 @@ HRESULT CHopperRenderSettings::OnApplyChanges() {
     if (maskLevel >= 0 && maskLevel <= 4) ArtifactMaskLevel().store(maskLevel);
     ArtifactEdgeProtection().store(IsDlgButtonChecked(m_Dlg, IDC_ARTIFACTEDGE) == BST_CHECKED ? 1 : 0);
 
-	// Tell the filter about the new settings
+	SubpixelEnabled().store(IsDlgButtonChecked(m_Dlg, IDC_SUBPIXEL) == BST_CHECKED ? 1 : 0);
+    const int sharp = ComboBox_GetCurSel(GetDlgItem(m_Dlg, IDC_IMAGESHARP));
+    if (sharp >= 0 && sharp <= 3) ImageSharpness().store(sharp);
+
+    // Tell the filter about the new settings
 	m_pSettingsInterface->UpdateUserSettings(m_bActivated, m_iFrameOutput, m_dTargetFPS, m_iFrameRateMode, m_iDeltaScalar, m_iNeighborScalar, m_iBlackLevel, m_iWhiteLevel, m_iSceneChangeThreshold, m_iBufferFrames);
 
 	// Save the settings to the registry
@@ -677,10 +690,14 @@ HRESULT CHopperRenderSettings::saveSettings() {
         DWORD edgeProtection = static_cast<DWORD>(ArtifactEdgeProtection().load());
         LONG result11 = RegSetValueExW(hKey, L"ArtifactMaskLevel", 0, REG_DWORD, reinterpret_cast<const BYTE*>(&maskLevel), sizeof(maskLevel));
         LONG result12 = RegSetValueExW(hKey, L"ArtifactEdgeProtection", 0, REG_DWORD, reinterpret_cast<const BYTE*>(&edgeProtection), sizeof(edgeProtection));
+        DWORD subpixel = static_cast<DWORD>(SubpixelEnabled().load());
+        DWORD sharpness = static_cast<DWORD>(ImageSharpness().load());
+        LONG result13 = RegSetValueExW(hKey, L"SubpixelEnabled", 0, REG_DWORD, reinterpret_cast<const BYTE*>(&subpixel), sizeof(subpixel));
+        LONG result14 = RegSetValueExW(hKey, L"ImageSharpness", 0, REG_DWORD, reinterpret_cast<const BYTE*>(&sharpness), sizeof(sharpness));
         RegCloseKey(hKey); // Close the registry key
 
 		// Check for errors
-        if (result1 || result2 || result3 || result4 || result5 || result6 || result7 || result8 || result9 || result10 || result11 || result12) {
+        if (result1 || result2 || result3 || result4 || result5 || result6 || result7 || result8 || result9 || result10 || result11 || result12 || result13 || result14) {
 			return E_FAIL;
         } else {
             return S_OK;
