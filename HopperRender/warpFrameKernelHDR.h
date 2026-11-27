@@ -112,12 +112,27 @@ unsigned short visualizeFlow(const short offsetX, const short offsetY, const uns
     }
 }
 
+// Bilinear sampling of luma or interleaved UV, keeping U and V separate.
+inline float sampleFractional(__global const unsigned short* src, float x, float y, int w, int h, int stride, int cz, int channel) {
+    const int step = cz ? 2 : 1;
+    const int pw = w / step;
+    const int ph = h >> cz;
+    x = clamp(x / step, 0.0f, (float)(pw - 1));
+    y = clamp(y, 0.0f, (float)(ph - 1));
+    const int ix = (int)floor(x), iy = (int)floor(y);
+    const int nx = min(ix + 1, pw - 1), ny = min(iy + 1, ph - 1);
+    const int base = cz * h * stride + channel;
+    const float a = mix((float)src[base + iy * stride + ix * step], (float)src[base + iy * stride + nx * step], x - ix);
+    const float b = mix((float)src[base + ny * stride + ix * step], (float)src[base + ny * stride + nx * step], x - ix);
+    return mix(a, b, y - iy);
+}
+
 // Kernel that warps a frame according to the offset array
 __kernel void warpFrameKernel(__global const unsigned short* sourceFrame12, __global const unsigned short* sourceFrame21,
                               __global const short* offsetArray, __global unsigned short* outputFrame, 
                               const float frameScalar12, const float frameScalar21, const int lowDimY, const int lowDimX, 
                               const int dimY, const int dimX, const int inputStride, const int outputStride, const int resolutionScalar, const int frameOutputMode, 
-                              const float black_level, const float white_level, const int cz, const int artifactMaskLevel, const int artifactEdgeProtection) {
+                              const float black_level, const float white_level, const int cz, const int artifactMaskLevel, const int artifactEdgeProtection, const int subpixelEnabled, const int imageSharpness) {
     // Current entry to be computed by the thread
     const int cx = get_global_id(0);
     const int cy = get_global_id(1);
@@ -184,6 +199,27 @@ __kernel void warpFrameKernel(__global const unsigned short* sourceFrame12, __gl
     } else { // BlendedFrame
         unsigned short blendedValue = (float)sourceFrame12[cz * dimY * inputStride + newCy12 * inputStride + (newCx12 & (cz ? ~1 : ~0)) + (cx & (cz ? 1 : 0))] * frameScalar21 + 
                                       (float)sourceFrame21[cz * dimY * inputStride + newCy21 * inputStride + (newCx21 & (cz ? ~1 : ~0)) + (cx & (cz ? 1 : 0))] * frameScalar12;
+        // Optional fractional sampling avoids integer rounding of intermediate positions.
+        if (subpixelEnabled && (frameOutputMode == 2 || frameOutputMode == 5 || frameOutputMode == 6)) {
+            const int channel = cz ? (adjCx & 1) : 0;
+            const float px = (float)(cz ? (adjCx & ~1) : adjCx);
+            const float py = (float)adjCy;
+            const float ys = cz ? 0.5f : 1.0f;
+            const float a = sampleFractional(sourceFrame12, px + offsetX12 * frameScalar12, py + offsetY12 * frameScalar12 * ys, dimX, dimY, inputStride, cz, channel);
+            const float b = sampleFractional(sourceFrame21, px - offsetX21 * frameScalar21, py - offsetY21 * frameScalar21 * ys, dimX, dimY, inputStride, cz, channel);
+            blendedValue = (unsigned short)clamp(a * frameScalar21 + b * frameScalar12, 0.0f, 65535.0f);
+        }
+        // Bounded luma detail enhancement (not AMD CAS); chroma is unchanged.
+        if (!cz && imageSharpness > 0 && (frameOutputMode == 2 || frameOutputMode == 5 || frameOutputMode == 6)) {
+            const int p = newCy12 * inputStride + newCx12;
+            const int q = newCy21 * inputStride + newCx21;
+            const float ca = (float)sourceFrame12[p], cb = (float)sourceFrame21[q];
+            const float na = ((float)sourceFrame12[p - 1] + sourceFrame12[p + 1] + sourceFrame12[p - inputStride] + sourceFrame12[p + inputStride]) * 0.25f;
+            const float nb = ((float)sourceFrame21[q - 1] + sourceFrame21[q + 1] + sourceFrame21[q - inputStride] + sourceFrame21[q + inputStride]) * 0.25f;
+            const float limit = 65535.0f * 0.025f;
+            const float detail = clamp((ca - na) * frameScalar21 + (cb - nb) * frameScalar12, -limit, limit);
+            blendedValue = (unsigned short)clamp((float)blendedValue + detail * (0.25f * imageSharpness), 0.0f, 65535.0f);
+        }
         // Adaptive artifact masking: preserve stationary high-contrast detail and
         // reduce warping where the two motion-compensated samples disagree.
         // Use luma for both planes so chroma follows the same confidence rule.
