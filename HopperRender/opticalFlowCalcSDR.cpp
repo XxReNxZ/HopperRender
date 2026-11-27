@@ -1,3 +1,4 @@
+#include "ArtifactMaskSettings.h"
 #define CL_TARGET_OPENCL_VERSION 300
 #define CL_USE_DEPRECATED_OPENCL_1_2_APIS
 
@@ -158,6 +159,10 @@ void OpticalFlowCalcSDR::warpFrames(const float blendingScalar, const int frameO
     err |= clSetKernelArg(m_warpFrameKernel, 4, sizeof(float), &frameScalar12);
     err |= clSetKernelArg(m_warpFrameKernel, 5, sizeof(float), &frameScalar21);
     err |= clSetKernelArg(m_warpFrameKernel, 13, sizeof(int), &frameOutputMode);
+    const int artifactMaskLevel = ArtifactMaskLevel().load();
+    const int artifactEdgeProtection = ArtifactEdgeProtection().load();
+    err |= clSetKernelArg(m_warpFrameKernel, 17, sizeof(int), &artifactMaskLevel);
+    err |= clSetKernelArg(m_warpFrameKernel, 18, sizeof(int), &artifactEdgeProtection);
     err |= clSetKernelArg(m_warpFrameKernel, 14, sizeof(float), &m_outputBlackLevel);
     err |= clSetKernelArg(m_warpFrameKernel, 15, sizeof(float), &m_outputWhiteLevel);
     err |= clSetKernelArg(m_warpFrameKernel, 16, sizeof(int), &cz);
