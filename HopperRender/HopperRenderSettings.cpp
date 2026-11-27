@@ -123,6 +123,7 @@ INT_PTR CHopperRenderSettings::OnReceiveMessage(HWND hwnd, UINT uMsg, WPARAM wPa
                     CheckDlgButton(m_Dlg, IDC_ARTIFACTEDGE, BST_CHECKED);
                     CheckDlgButton(m_Dlg, IDC_SUBPIXEL, BST_UNCHECKED);
                     ComboBox_SetCurSel(GetDlgItem(m_Dlg, IDC_IMAGESHARP), 0);
+                    ComboBox_SetCurSel(GetDlgItem(m_Dlg, IDC_COMPARISON), 0);
 					CheckRadioButton(m_Dlg, IDC_ON, IDC_OFF, IDC_ON); 
 					CheckRadioButton(m_Dlg, IDC_WARPEDFRAME12, IDC_BLENDEDFRAMENOWARP, IDC_BLENDEDFRAME);
 					(void)StringCchPrintf(sz, NUMELMS(sz), TEXT("%.3f\0"), m_dTargetFPS);
@@ -304,6 +305,12 @@ HRESULT CHopperRenderSettings::OnActivate() {
     for (const auto* level : sharpLevels) ComboBox_AddString(sharpCombo, level);
     ComboBox_SetCurSel(sharpCombo, ImageSharpness().load());
 
+    HWND compareCombo = GetDlgItem(m_Dlg, IDC_COMPARISON);
+    ComboBox_ResetContent(compareCombo);
+    const TCHAR* compareModes[] = {TEXT("Off (Normal playback)"), TEXT("Split: Original left / Enhanced right"), TEXT("Difference map (8x luma)"), TEXT("Kernel test pattern")};
+    for (const auto* mode : compareModes) ComboBox_AddString(compareCombo, mode);
+    ComboBox_SetCurSel(compareCombo, ComparisonMode().load());
+
     // Set the initial activated state
 	if (m_bActivated) {
 		CheckRadioButton(m_Dlg, IDC_ON, IDC_OFF, IDC_ON);
@@ -426,6 +433,9 @@ HRESULT CHopperRenderSettings::OnApplyChanges() {
 	SubpixelEnabled().store(IsDlgButtonChecked(m_Dlg, IDC_SUBPIXEL) == BST_CHECKED ? 1 : 0);
     const int sharp = ComboBox_GetCurSel(GetDlgItem(m_Dlg, IDC_IMAGESHARP));
     if (sharp >= 0 && sharp <= 3) ImageSharpness().store(sharp);
+
+    const int comparison = ComboBox_GetCurSel(GetDlgItem(m_Dlg, IDC_COMPARISON));
+    if (comparison >= 0 && comparison <= 3) ComparisonMode().store(comparison);
 
     // Tell the filter about the new settings
 	m_pSettingsInterface->UpdateUserSettings(m_bActivated, m_iFrameOutput, m_dTargetFPS, m_iFrameRateMode, m_iDeltaScalar, m_iNeighborScalar, m_iBlackLevel, m_iWhiteLevel, m_iSceneChangeThreshold, m_iBufferFrames);
