@@ -102,11 +102,12 @@ BEGIN
         LTEXT           "n/a", IDC_FRAMERES, 200, 240, 50, 9
         LTEXT           "n/a", IDC_CALCRES, 200, 255, 50, 9
         LTEXT           "n/a", IDC_SEARCHRADIUS, 200, 270, 50, 9
-    GROUPBOX        "Artifact Masking - V4", IDS_STATIC, 4, 205, 115, 65
+    GROUPBOX        "Artifact Masking - V5", IDS_STATIC, 4, 205, 115, 65
         COMBOBOX        IDC_ARTIFACTMASK, 11, 219, 100, 80, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
         CONTROL         "Sharp Edge Protection", IDC_ARTIFACTEDGE, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 11, 239, 104, 12
-    GROUPBOX        "Image and Motion Quality", IDS_STATIC, 4, 275, 190, 55
+    GROUPBOX        "Image and Motion Quality", IDS_STATIC, 4, 275, 310, 55
         CONTROL     "Subpixel Interpolation", IDC_SUBPIXEL, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 11, 288, 110, 12
+        CONTROL     "Edge-Aware Flow", IDC_EDGEAWAREFLOW, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 130, 288, 150, 12
         LTEXT       "Image Sharpness", IDS_STATIC, 11, 307, 75, 10
         COMBOBOX    IDC_IMAGESHARP, 88, 304, 98, 65, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     GROUPBOX        "Diagnostics (BlendedFrame)", IDS_STATIC, 4, 334, 310, 43
