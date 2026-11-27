@@ -15,6 +15,7 @@
 #include "iEZ.h"
 #include "HopperRender.h"
 #include "HopperRenderSettings.h"
+#include "ArtifactMaskSettings.h"
 
 // Used by the DirectShow base classes to create instances
 CUnknown* CHopperRenderSettings::CreateInstance(LPUNKNOWN lpunk, HRESULT* phr) {
@@ -118,6 +119,8 @@ INT_PTR CHopperRenderSettings::OnReceiveMessage(HWND hwnd, UINT uMsg, WPARAM wPa
 					m_iWhiteLevel = DEFAULT_WHITE_LEVEL;
 					m_iSceneChangeThreshold = DEFAULT_SCENE_CHANGE_THRESHOLD;
 					m_iBufferFrames = DEFAULT_BUFFER_FRAMES;
+                    ComboBox_SetCurSel(GetDlgItem(m_Dlg, IDC_ARTIFACTMASK), 2);
+                    CheckDlgButton(m_Dlg, IDC_ARTIFACTEDGE, BST_CHECKED);
 					CheckRadioButton(m_Dlg, IDC_ON, IDC_OFF, IDC_ON); 
 					CheckRadioButton(m_Dlg, IDC_WARPEDFRAME12, IDC_BLENDEDFRAMENOWARP, IDC_BLENDEDFRAME);
 					(void)StringCchPrintf(sz, NUMELMS(sz), TEXT("%.3f\0"), m_dTargetFPS);
@@ -284,6 +287,14 @@ HRESULT CHopperRenderSettings::OnDisconnect() {
 HRESULT CHopperRenderSettings::OnActivate() {
 	TCHAR sz[60];
 
+	// Populate V2 artifact controls from the active process settings.
+    HWND maskCombo = GetDlgItem(m_Dlg, IDC_ARTIFACTMASK);
+    ComboBox_ResetContent(maskCombo);
+    const TCHAR* levels[] = {TEXT("Off (Original)"), TEXT("Weak"), TEXT("Medium (V1)"), TEXT("Strong"), TEXT("Maximum")};
+    for (const auto* level : levels) ComboBox_AddString(maskCombo, level);
+    ComboBox_SetCurSel(maskCombo, ArtifactMaskLevel().load());
+    CheckDlgButton(m_Dlg, IDC_ARTIFACTEDGE, ArtifactEdgeProtection().load() ? BST_CHECKED : BST_UNCHECKED);
+
 	// Set the initial activated state
 	if (m_bActivated) {
 		CheckRadioButton(m_Dlg, IDC_ON, IDC_OFF, IDC_ON);
@@ -397,6 +408,11 @@ HRESULT CHopperRenderSettings::OnApplyChanges() {
 	int bufferFramesInt = static_cast<int>(m_iBufferFrames);
 	ValidateParameter(bufferFramesInt, 1000, IDC_BUFFERFRAMES);
 	m_iBufferFrames = static_cast<unsigned int>(bufferFramesInt);
+
+	// Apply V2 settings atomically; the next warp dispatch uses the new values.
+    const int maskLevel = ComboBox_GetCurSel(GetDlgItem(m_Dlg, IDC_ARTIFACTMASK));
+    if (maskLevel >= 0 && maskLevel <= 4) ArtifactMaskLevel().store(maskLevel);
+    ArtifactEdgeProtection().store(IsDlgButtonChecked(m_Dlg, IDC_ARTIFACTEDGE) == BST_CHECKED ? 1 : 0);
 
 	// Tell the filter about the new settings
 	m_pSettingsInterface->UpdateUserSettings(m_bActivated, m_iFrameOutput, m_dTargetFPS, m_iFrameRateMode, m_iDeltaScalar, m_iNeighborScalar, m_iBlackLevel, m_iWhiteLevel, m_iSceneChangeThreshold, m_iBufferFrames);
@@ -657,10 +673,14 @@ HRESULT CHopperRenderSettings::saveSettings() {
 		// Save the buffer frames
 		LONG result10 = RegSetValueEx(hKey, L"BufferFrames", 0, REG_DWORD, reinterpret_cast<BYTE*>(&m_iBufferFrames), sizeof(DWORD));
 		
-		RegCloseKey(hKey); // Close the registry key
+		DWORD maskLevel = static_cast<DWORD>(ArtifactMaskLevel().load());
+        DWORD edgeProtection = static_cast<DWORD>(ArtifactEdgeProtection().load());
+        LONG result11 = RegSetValueExW(hKey, L"ArtifactMaskLevel", 0, REG_DWORD, reinterpret_cast<const BYTE*>(&maskLevel), sizeof(maskLevel));
+        LONG result12 = RegSetValueExW(hKey, L"ArtifactEdgeProtection", 0, REG_DWORD, reinterpret_cast<const BYTE*>(&edgeProtection), sizeof(edgeProtection));
+        RegCloseKey(hKey); // Close the registry key
 
 		// Check for errors
-        if (result1 || result2 || result3 || result4 || result5 || result6 || result7 || result8 || result9 || result10) {
+        if (result1 || result2 || result3 || result4 || result5 || result6 || result7 || result8 || result9 || result10 || result11 || result12) {
 			return E_FAIL;
         } else {
             return S_OK;
