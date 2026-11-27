@@ -42,6 +42,7 @@
 #define IDC_ARTIFACTEDGE 1042
 #define IDC_SUBPIXEL 1043
 #define IDC_IMAGESHARP 1044
+#define IDC_COMPARISON 1045
 
 // Tray icon PNG resources (RCDATA)
 #define IDR_TRAY_ICON_ACTIVE            2001
@@ -55,7 +56,7 @@
 #define _APS_3D_CONTROLS                1
 #define _APS_NEXT_RESOURCE_VALUE        102
 #define _APS_NEXT_COMMAND_VALUE         40001
-#define _APS_NEXT_CONTROL_VALUE         1045
+#define _APS_NEXT_CONTROL_VALUE         1046
 #define _APS_NEXT_SYMED_VALUE           101
 #endif
 #endif
