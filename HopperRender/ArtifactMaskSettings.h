@@ -30,3 +30,8 @@ inline std::atomic<int>& ComparisonMode() {
     static std::atomic<int> value{0}; // Diagnostic mode is not persisted.
     return value;
 }
+
+inline std::atomic<int>& EdgeAwareFlow() {
+    static std::atomic<int> value{static_cast<int>(ReadArtifactSetting(L"EdgeAwareFlow", 0, 1))};
+    return value;
+}
