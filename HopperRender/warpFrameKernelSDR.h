@@ -132,7 +132,7 @@ __kernel void warpFrameKernel(__global const unsigned char* sourceFrame12, __glo
                               __global const short* offsetArray, __global unsigned char* outputFrame, 
                               const float frameScalar12, const float frameScalar21, const int lowDimY, const int lowDimX, 
                               const int dimY, const int dimX, const int inputStride, const int outputStride, const int resolutionScalar, const int frameOutputMode, 
-                              const float black_level, const float white_level, const int cz, const int artifactMaskLevel, const int artifactEdgeProtection, const int subpixelEnabled, const int imageSharpness) {
+                              const float black_level, const float white_level, const int cz, const int artifactMaskLevel, const int artifactEdgeProtection, const int subpixelEnabled, const int imageSharpness, const int comparisonMode) {
     // Current entry to be computed by the thread
     const int cx = get_global_id(0);
     const int cy = get_global_id(1);
@@ -199,8 +199,11 @@ __kernel void warpFrameKernel(__global const unsigned char* sourceFrame12, __glo
     } else { // BlendedFrame
         unsigned short blendedValue = (float)sourceFrame12[cz * dimY * inputStride + newCy12 * inputStride + (newCx12 & (cz ? ~1 : ~0)) + (cx & (cz ? 1 : 0))] * frameScalar21 + 
                                       (float)sourceFrame21[cz * dimY * inputStride + newCy21 * inputStride + (newCx21 & (cz ? ~1 : ~0)) + (cx & (cz ? 1 : 0))] * frameScalar12;
+        const unsigned short originalValue = blendedValue;
+        const bool compare = comparisonMode != 0 && frameOutputMode == 2;
+        const bool enhance = !compare || comparisonMode != 1 || cx >= (dimX / 2);
         // Optional fractional sampling avoids integer rounding of intermediate positions.
-        if (subpixelEnabled && (frameOutputMode == 2 || frameOutputMode == 5 || frameOutputMode == 6)) {
+        if (enhance && subpixelEnabled && (frameOutputMode == 2 || frameOutputMode == 5 || frameOutputMode == 6)) {
             const int channel = cz ? (adjCx & 1) : 0;
             const float px = (float)(cz ? (adjCx & ~1) : adjCx);
             const float py = (float)adjCy;
@@ -210,7 +213,7 @@ __kernel void warpFrameKernel(__global const unsigned char* sourceFrame12, __glo
             blendedValue = (unsigned short)clamp(a * frameScalar21 + b * frameScalar12, 0.0f, 255.0f);
         }
         // Bounded luma detail enhancement (not AMD CAS); chroma is unchanged.
-        if (!cz && imageSharpness > 0 && (frameOutputMode == 2 || frameOutputMode == 5 || frameOutputMode == 6)) {
+        if (enhance && !cz && imageSharpness > 0 && (frameOutputMode == 2 || frameOutputMode == 5 || frameOutputMode == 6)) {
             const int p = newCy12 * inputStride + newCx12;
             const int q = newCy21 * inputStride + newCx21;
             const float ca = (float)sourceFrame12[p], cb = (float)sourceFrame21[q];
@@ -223,7 +226,7 @@ __kernel void warpFrameKernel(__global const unsigned char* sourceFrame12, __glo
         // Adaptive artifact masking: preserve stationary high-contrast detail and
         // reduce warping where the two motion-compensated samples disagree.
         // Use luma for both planes so chroma follows the same confidence rule.
-        if (artifactMaskLevel > 0 && (frameOutputMode == 2 || frameOutputMode == 5 || frameOutputMode == 6)) {
+        if (enhance && artifactMaskLevel > 0 && (frameOutputMode == 2 || frameOutputMode == 5 || frameOutputMode == 6)) {
             const int lx = cz ? (adjCx & ~1) : adjCx;
             const int ly = cz ? min(adjCy * 2, dimY - 1) : adjCy;
             const int left = max(lx - 1, 0);
@@ -253,6 +256,22 @@ __kernel void warpFrameKernel(__global const unsigned char* sourceFrame12, __glo
             const float fallback = (float)sourceFrame12[unwarped] * frameScalar21 +
                                    (float)sourceFrame21[unwarped] * frameScalar12;
             blendedValue = (unsigned short)mix((float)blendedValue, fallback, mask);
+        }
+        if (compare && comparisonMode == 2) {
+            // Amplified absolute luma difference; chroma neutral for diagnostic clarity.
+            outputFrame[cz * dimY * outputStride + cy * outputStride + cx] = cz ? 128 : (unsigned short)clamp(fabs((float)blendedValue - (float)originalValue) * 8.0f, 0.0f, 255.0f);
+            return;
+        }
+        if (compare && comparisonMode == 1 && abs(cx - dimX / 2) < 2) {
+            outputFrame[cz * dimY * outputStride + cy * outputStride + cx] = cz ? 128 : 255.0f;
+            return;
+        }
+        if (compare && comparisonMode == 3) {
+            // Visible test pattern proves the new kernel and setting are active.
+            if (cx < dimX / 8 && cy < (dimY >> cz) / 8) {
+                outputFrame[cz * dimY * outputStride + cy * outputStride + cx] = cz ? 128 : (((cx / 16 + cy / 16) & 1) ? 255.0f : 0);
+                return;
+            }
         }
         if (frameOutputMode == 3) { // HSVFlow
             blendedValue = visualizeFlow(-offsetX12, -offsetY12, blendedValue, cz + (cx & (cz ? 1 : 0)), resolutionScalar <= 2 ? 4 : 1);
