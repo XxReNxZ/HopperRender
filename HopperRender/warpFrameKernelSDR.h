@@ -184,6 +184,39 @@ __kernel void warpFrameKernel(__global const unsigned char* sourceFrame12, __glo
     } else { // BlendedFrame
         unsigned short blendedValue = (float)sourceFrame12[cz * dimY * inputStride + newCy12 * inputStride + (newCx12 & (cz ? ~1 : ~0)) + (cx & (cz ? 1 : 0))] * frameScalar21 + 
                                       (float)sourceFrame21[cz * dimY * inputStride + newCy21 * inputStride + (newCx21 & (cz ? ~1 : ~0)) + (cx & (cz ? 1 : 0))] * frameScalar12;
+        // Adaptive artifact masking: preserve stationary high-contrast detail and
+        // reduce warping where the two motion-compensated samples disagree.
+        // Use luma for both planes so chroma follows the same confidence rule.
+        if (frameOutputMode == 2 || frameOutputMode == 5 || frameOutputMode == 6) {
+            const int lx = cz ? (adjCx & ~1) : adjCx;
+            const int ly = cz ? min(adjCy * 2, dimY - 1) : adjCy;
+            const int left = max(lx - 1, 0);
+            const int right = min(lx + 1, dimX - 1);
+            const int top = max(ly - 1, 0);
+            const int bottom = min(ly + 1, dimY - 1);
+            const float norm = 1.0f;
+            const int center = ly * inputStride + lx;
+            const float a = (float)sourceFrame12[center];
+            const float b = (float)sourceFrame21[center];
+            const float edgeA = fmax(fabs((float)sourceFrame12[ly * inputStride + right] - sourceFrame12[ly * inputStride + left]),
+                                     fabs((float)sourceFrame12[bottom * inputStride + lx] - sourceFrame12[top * inputStride + lx])) / norm;
+            const float edgeB = fmax(fabs((float)sourceFrame21[ly * inputStride + right] - sourceFrame21[ly * inputStride + left]),
+                                     fabs((float)sourceFrame21[bottom * inputStride + lx] - sourceFrame21[top * inputStride + lx])) / norm;
+            const float stationary = 1.0f - smoothstep(3.0f, 14.0f, fabs(a - b) / norm);
+            const float edge = smoothstep(16.0f, 55.0f, fmin(edgeA, edgeB));
+            const int wx12 = mirrorCoordinate(lx + (int)round((float)offsetX12 * frameScalar12), dimX);
+            const int wy12 = mirrorCoordinate(ly + (int)round((float)offsetY12 * frameScalar12), dimY);
+            const int wx21 = mirrorCoordinate(lx - (int)round((float)offsetX21 * frameScalar21), dimX);
+            const int wy21 = mirrorCoordinate(ly - (int)round((float)offsetY21 * frameScalar21), dimY);
+            const float mismatch = fabs((float)sourceFrame12[wy12 * inputStride + wx12] -
+                                        (float)sourceFrame21[wy21 * inputStride + wx21]) / norm;
+            const float disagreement = smoothstep(18.0f, 65.0f, mismatch);
+            const float mask = fmax(stationary * edge, 0.65f * disagreement * edge);
+            const int unwarped = cz * dimY * inputStride + adjCy * inputStride + adjCx;
+            const float fallback = (float)sourceFrame12[unwarped] * frameScalar21 +
+                                   (float)sourceFrame21[unwarped] * frameScalar12;
+            blendedValue = (unsigned short)mix((float)blendedValue, fallback, mask);
+        }
         if (frameOutputMode == 3) { // HSVFlow
             blendedValue = visualizeFlow(-offsetX12, -offsetY12, blendedValue, cz + (cx & (cz ? 1 : 0)), resolutionScalar <= 2 ? 4 : 1);
         }
