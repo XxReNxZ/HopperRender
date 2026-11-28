@@ -113,7 +113,7 @@ unsigned char visualizeFlow(const short offsetX, const short offsetY, const unsi
 }
 
 // Bilinear sampling of luma or interleaved UV, keeping U and V separate.
-inline float sampleFractional(__global const unsigned char* src, float x, float y, int w, int h, int stride, int cz, int channel) {
+static inline float sampleFractional(__global const unsigned char* src, float x, float y, int w, int h, int stride, int cz, int channel) {
     const int step = cz ? 2 : 1;
     const int pw = w / step;
     const int ph = h >> cz;
@@ -129,7 +129,7 @@ inline float sampleFractional(__global const unsigned char* src, float x, float 
 
 // V11: detect stationary bright glyph strokes using contrast in both endpoints.
 // Evaluate the same luma mask for both NV12/P010 chroma components.
-inline float overlayStroke(__global const unsigned char* a, __global const unsigned char* b,
+static inline float overlayStroke(__global const unsigned char* a, __global const unsigned char* b,
  int x,int y,int w,int h,int stride){
  x=clamp(x,0,w-1);y=clamp(y,0,h-1);
  const float norm=1.0f;
@@ -144,7 +144,7 @@ inline float overlayStroke(__global const unsigned char* a, __global const unsig
  const float bmin=fmin(fmin((float)b[l],(float)b[r]),fmin((float)b[u],(float)b[d]))/norm;
  return bright*stable*smoothstep(12.0f,48.0f,fmin(av-amin,bv-bmin));
 }
-inline float overlayNeighborhood(__global const unsigned char* a,__global const unsigned char* b,
+static inline float overlayNeighborhood(__global const unsigned char* a,__global const unsigned char* b,
  int x,int y,int w,int h,int stride){
  float m=0.0f;
  // Dense core covers the 2x2 chroma cell and a thin outline.
