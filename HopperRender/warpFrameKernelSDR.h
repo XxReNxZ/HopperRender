@@ -127,6 +127,35 @@ inline float sampleFractional(__global const unsigned char* src, float x, float 
     return mix(a, b, y - iy);
 }
 
+// V11: detect stationary bright glyph strokes using contrast in both endpoints.
+// Evaluate the same luma mask for both NV12/P010 chroma components.
+inline float overlayStroke(__global const unsigned char* a, __global const unsigned char* b,
+ int x,int y,int w,int h,int stride){
+ x=clamp(x,0,w-1);y=clamp(y,0,h-1);
+ const float norm=1.0f;
+ const int p=y*stride+x;
+ const float av=(float)a[p]/norm,bv=(float)b[p]/norm;
+ const float bright=smoothstep(140.0f,195.0f,fmin(av,bv));
+ const float stable=1.0f-smoothstep(6.0f,24.0f,fabs(av-bv));
+ if(bright*stable<0.02f)return 0.0f;
+ const int l=y*stride+max(x-2,0),r=y*stride+min(x+2,w-1);
+ const int u=max(y-2,0)*stride+x,d=min(y+2,h-1)*stride+x;
+ const float amin=fmin(fmin((float)a[l],(float)a[r]),fmin((float)a[u],(float)a[d]))/norm;
+ const float bmin=fmin(fmin((float)b[l],(float)b[r]),fmin((float)b[u],(float)b[d]))/norm;
+ return bright*stable*smoothstep(12.0f,48.0f,fmin(av-amin,bv-bmin));
+}
+inline float overlayNeighborhood(__global const unsigned char* a,__global const unsigned char* b,
+ int x,int y,int w,int h,int stride){
+ float m=0.0f;
+ // Dense core covers the 2x2 chroma cell and a thin outline.
+ for(int j=-1;j<=2;j++)for(int i=-1;i<=2;i++)
+   m=fmax(m,overlayStroke(a,b,x+i,y+j,w,h,stride));
+ if(m>=0.98f)return 1.0f;
+ // Feather only a few pixels beyond the glyph; never hold the entire band.
+ for(int j=-4;j<=4;j+=4)for(int i=-4;i<=4;i+=4)
+   m=fmax(m,0.55f*overlayStroke(a,b,x+i,y+j,w,h,stride));
+ return m;
+}
 // Kernel that warps a frame according to the offset array
 __kernel void warpFrameKernel(__global const unsigned char* sourceFrame12, __global const unsigned char* sourceFrame21,
                               __global const short* offsetArray, __global unsigned char* outputFrame, 
@@ -250,20 +279,24 @@ __kernel void warpFrameKernel(__global const unsigned char* sourceFrame12, __glo
             const float mismatch = fabs((float)sourceFrame12[wy12 * inputStride + wx12] -
                                         (float)sourceFrame21[wy21 * inputStride + wx21]) / norm;
             const float disagreement = smoothstep(18.0f, 65.0f, mismatch);
-            // V10: spatial overlay guard. Protect complete overlay bands rather
-            // than individual glyphs. This intentionally sacrifices local fluidity.
-            // Coordinates are normalized so the guard scales with video dimensions.
+            // Search regions only limit detection cost; they never create a fixed hold.
             const float nx = (float)lx / (float)dimX;
             const float ny = (float)ly / (float)dimY;
-            const float subtitleBand = smoothstep(0.10f,0.16f,nx) *
-                (1.0f-smoothstep(0.84f,0.90f,nx)) *
-                smoothstep(0.72f,0.79f,ny) *
-                (1.0f-smoothstep(0.95f,0.99f,ny));
-            const float logoBand = smoothstep(0.75f,0.82f,nx) *
-                (1.0f-smoothstep(0.17f,0.23f,ny));
+            const bool candidate = (ny > 0.60f && nx > 0.03f && nx < 0.97f) ||
+                                   (ny < 0.28f && (nx > 0.70f || nx < 0.30f));
+            float overlay=0.0f;
+            if(artifactEdgeProtection && candidate){
+                overlay=overlayNeighborhood(sourceFrame12,sourceFrame21,lx,ly,dimX,dimY,inputStride);
+                // Also suppress displaced copies of stationary glyphs sampled by warping.
+                if(overlay<0.98f && (abs(offsetX12)+abs(offsetY12)+abs(offsetX21)+abs(offsetY21)>2)){
+                    overlay=fmax(overlay,overlayNeighborhood(sourceFrame12,sourceFrame21,wx12,wy12,dimX,dimY,inputStride));
+                    if(overlay<0.98f)
+                        overlay=fmax(overlay,overlayNeighborhood(sourceFrame12,sourceFrame21,wx21,wy21,dimX,dimY,inputStride));
+                }
+            }
             const float strength = (float)artifactMaskLevel * 0.5f;
-            const float overlay = artifactEdgeProtection ? fmax(subtitleBand,logoBand) : 0.0f;
-            const float mask = clamp(strength * fmax(overlay,0.65f*disagreement*edge),0.0f,1.0f);
+            // Avoid holding unrelated moving scenery simply due to disagreement.
+            const float mask = clamp(strength * overlay,0.0f,1.0f);
             const int unwarped = cz * dimY * inputStride + adjCy * inputStride + adjCx;
             const float fallback = frameScalar21 >= frameScalar12 ? (float)sourceFrame12[unwarped] : (float)sourceFrame21[unwarped];
             blendedValue = (unsigned short)mix((float)blendedValue, fallback, mask);
