@@ -227,8 +227,8 @@ __kernel void warpFrameKernel(__global const unsigned char* sourceFrame12, __glo
         // reduce warping where the two motion-compensated samples disagree.
         // Use luma for both planes so chroma follows the same confidence rule.
         if (enhance && artifactMaskLevel > 0 && (frameOutputMode == 2 || frameOutputMode == 5 || frameOutputMode == 6)) {
-            const int lx = cz ? (adjCx & ~1) : adjCx;
-            const int ly = cz ? min(adjCy * 2, dimY - 1) : adjCy;
+            const int lx = adjCx & ~1;
+            const int ly = cz ? min(adjCy * 2, dimY - 1) : (adjCy & ~1);
             const int left = max(lx - 1, 0);
             const int right = min(lx + 1, dimX - 1);
             const int top = max(ly - 1, 0);
@@ -250,11 +250,31 @@ __kernel void warpFrameKernel(__global const unsigned char* sourceFrame12, __glo
             const float mismatch = fabs((float)sourceFrame12[wy12 * inputStride + wx12] -
                                         (float)sourceFrame21[wy21 * inputStride + wx21]) / norm;
             const float disagreement = smoothstep(18.0f, 65.0f, mismatch);
+            // Local temporal hold: scan sparse nearby stationary bright strokes.
+            // Feathered neighborhood is shared by Y and UV (same 2x2 luma anchor).
+            float localHold = 0.0f;
+            if (artifactEdgeProtection) {
+                for (int j = -8; j <= 8; j += 4) {
+                    for (int i = -8; i <= 8; i += 4) {
+                        const int x = clamp(lx + i, 0, dimX - 1);
+                        const int y = clamp(ly + j, 0, dimY - 1);
+                        const int p = y * inputStride + x;
+                        const float aa = (float)sourceFrame12[p] / norm;
+                        const float bb = (float)sourceFrame21[p] / norm;
+                        const float la = fmin((float)sourceFrame12[y * inputStride + max(x-2,0)], (float)sourceFrame12[y * inputStride + min(x+2,dimX-1)]) / norm;
+                        const float lb = fmin((float)sourceFrame21[y * inputStride + max(x-2,0)], (float)sourceFrame21[y * inputStride + min(x+2,dimX-1)]) / norm;
+                        const float stable = 1.0f - smoothstep(3.0f, 12.0f, fabs(aa-bb));
+                        const float stroke = stable * smoothstep(145.0f, 205.0f, fmin(aa,bb)) * smoothstep(15.0f,55.0f,fmin(aa-la,bb-lb));
+                        const float feather = 1.0f-smoothstep(3.0f,12.0f,length((float2)(i,j)));
+                        localHold = fmax(localHold,stroke*feather);
+                    }
+                }
+            }
             const float strength = (float)artifactMaskLevel * 0.5f;
-            const float mask = clamp(strength * fmax(artifactEdgeProtection ? stationary * edge : 0.0f, 0.65f * disagreement * edge), 0.0f, 1.0f);
+            const float mask = clamp(strength * fmax(localHold, fmax(artifactEdgeProtection ? stationary * edge : 0.0f, disagreement * edge)), 0.0f, 1.0f);
             const int unwarped = cz * dimY * inputStride + adjCy * inputStride + adjCx;
-            const float fallback = (float)sourceFrame12[unwarped] * frameScalar21 +
-                                   (float)sourceFrame21[unwarped] * frameScalar12;
+            // Repeat nearest original locally, rather than blend moving edges into ghosts.
+            const float fallback = frameScalar21 >= frameScalar12 ? (float)sourceFrame12[unwarped] : (float)sourceFrame21[unwarped];
             blendedValue = (unsigned short)mix((float)blendedValue, fallback, mask);
         }
         if (compare && comparisonMode == 2) {
