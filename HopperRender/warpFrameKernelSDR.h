@@ -146,15 +146,14 @@ static inline float overlayStroke(__global const unsigned char* a, __global cons
 }
 static inline float overlayNeighborhood(__global const unsigned char* a,__global const unsigned char* b,
  int x,int y,int w,int h,int stride){
- float m=0.0f;
- // Dense core covers the 2x2 chroma cell and a thin outline.
- for(int j=-1;j<=2;j++)for(int i=-1;i<=2;i++)
-   m=fmax(m,overlayStroke(a,b,x+i,y+j,w,h,stride));
- if(m>=0.98f)return 1.0f;
- // Feather only a few pixels beyond the glyph; never hold the entire band.
- for(int j=-4;j<=4;j+=4)for(int i=-4;i<=4;i+=4)
-   m=fmax(m,0.55f*overlayStroke(a,b,x+i,y+j,w,h,stride));
- return m;
+ // Require a small cluster of stationary contrasting strokes, not isolated highlights.
+ float peak=0.0f; int support=0;
+ for(int j=-1;j<=2;j++)for(int i=-1;i<=2;i++){
+   float v=overlayStroke(a,b,x+i,y+j,w,h,stride);
+   peak=fmax(peak,v);support+=(v>0.30f);
+ }
+ if(support>=2)return peak;
+ return 0.0f;
 }
 // Kernel that warps a frame according to the offset array
 __kernel void warpFrameKernel(__global const unsigned char* sourceFrame12, __global const unsigned char* sourceFrame21,
@@ -258,44 +257,26 @@ __kernel void warpFrameKernel(__global const unsigned char* sourceFrame12, __glo
         if (enhance && artifactMaskLevel > 0 && (frameOutputMode == 2 || frameOutputMode == 5 || frameOutputMode == 6)) {
             const int lx = adjCx & ~1;
             const int ly = cz ? min(adjCy * 2, dimY - 1) : (adjCy & ~1);
-            const int left = max(lx - 1, 0);
-            const int right = min(lx + 1, dimX - 1);
-            const int top = max(ly - 1, 0);
-            const int bottom = min(ly + 1, dimY - 1);
-            const float norm = 1.0f;
-            const int center = ly * inputStride + lx;
-            const float a = (float)sourceFrame12[center];
-            const float b = (float)sourceFrame21[center];
-            const float edgeA = fmax(fabs((float)sourceFrame12[ly * inputStride + right] - sourceFrame12[ly * inputStride + left]),
-                                     fabs((float)sourceFrame12[bottom * inputStride + lx] - sourceFrame12[top * inputStride + lx])) / norm;
-            const float edgeB = fmax(fabs((float)sourceFrame21[ly * inputStride + right] - sourceFrame21[ly * inputStride + left]),
-                                     fabs((float)sourceFrame21[bottom * inputStride + lx] - sourceFrame21[top * inputStride + lx])) / norm;
-            const float stationary = 1.0f - smoothstep(3.0f, 14.0f, fabs(a - b) / norm);
-            const float edge = smoothstep(16.0f, 55.0f, fmin(edgeA, edgeB));
             const int wx12 = mirrorCoordinate(lx + (int)round((float)offsetX12 * frameScalar12), dimX);
             const int wy12 = mirrorCoordinate(ly + (int)round((float)offsetY12 * frameScalar12), dimY);
             const int wx21 = mirrorCoordinate(lx - (int)round((float)offsetX21 * frameScalar21), dimX);
             const int wy21 = mirrorCoordinate(ly - (int)round((float)offsetY21 * frameScalar21), dimY);
-            const float mismatch = fabs((float)sourceFrame12[wy12 * inputStride + wx12] -
-                                        (float)sourceFrame21[wy21 * inputStride + wx21]) / norm;
-            const float disagreement = smoothstep(18.0f, 65.0f, mismatch);
-            // Search regions only limit detection cost; they never create a fixed hold.
+            // Restrict detection to conventional subtitle and corner-logo regions.
             const float nx = (float)lx / (float)dimX;
             const float ny = (float)ly / (float)dimY;
-            const bool candidate = (ny > 0.60f && nx > 0.03f && nx < 0.97f) ||
-                                   (ny < 0.28f && (nx > 0.70f || nx < 0.30f));
+            const bool subtitle = ny > 0.72f && ny < 0.99f && nx > 0.07f && nx < 0.93f;
+            const bool logo = ny < 0.20f && (nx > 0.79f || nx < 0.21f);
             float overlay=0.0f;
-            if(artifactEdgeProtection && candidate){
+            if(artifactEdgeProtection && (subtitle || logo)){
                 overlay=overlayNeighborhood(sourceFrame12,sourceFrame21,lx,ly,dimX,dimY,inputStride);
-                // Also suppress displaced copies of stationary glyphs sampled by warping.
-                if(overlay<0.98f && (abs(offsetX12)+abs(offsetY12)+abs(offsetX21)+abs(offsetY21)>2)){
-                    overlay=fmax(overlay,overlayNeighborhood(sourceFrame12,sourceFrame21,wx12,wy12,dimX,dimY,inputStride));
-                    if(overlay<0.98f)
-                        overlay=fmax(overlay,overlayNeighborhood(sourceFrame12,sourceFrame21,wx21,wy21,dimX,dimY,inputStride));
-                }
+                // Limit displaced-ghost detection to 12 pixels from the output pixel.
+                // Large shifts must not freeze unrelated scenery.
+                if(overlay<0.98f && abs(wx12-lx)+abs(wy12-ly)<=12)
+                    overlay=fmax(overlay,0.8f*overlayNeighborhood(sourceFrame12,sourceFrame21,wx12,wy12,dimX,dimY,inputStride));
+                if(overlay<0.98f && abs(wx21-lx)+abs(wy21-ly)<=12)
+                    overlay=fmax(overlay,0.8f*overlayNeighborhood(sourceFrame12,sourceFrame21,wx21,wy21,dimX,dimY,inputStride));
             }
             const float strength = (float)artifactMaskLevel * 0.5f;
-            // Avoid holding unrelated moving scenery simply due to disagreement.
             const float mask = clamp(strength * overlay,0.0f,1.0f);
             const int unwarped = cz * dimY * inputStride + adjCy * inputStride + adjCx;
             const float fallback = frameScalar21 >= frameScalar12 ? (float)sourceFrame12[unwarped] : (float)sourceFrame21[unwarped];
